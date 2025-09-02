@@ -1,0 +1,133 @@
+services:
+
+  ##################################### MARIADB
+  mariadb:
+    build:
+      context: .
+      dockerfile: mariadb.Dockerfile
+    image: mariadb
+    container_name: mariadb
+    env_file:
+      - .env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./static/sql/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+      - ./pathfinder/export/sql/eve_universe.sql.zip:/docker-entrypoint-initdb.d/eve_universe.sql.zip
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      pf:
+        aliases:
+          - ${MYSQL_HOST}
+    restart: always
+
+  ###################################### REDIS
+  redis:
+    build:
+      context: .
+      dockerfile: redis.Dockerfile
+    image: redis
+    container_name: redis
+    env_file:
+      - .env
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      pf:
+        aliases:
+          - ${REDIS_HOST}
+    restart: always
+
+  ###################################### WEBSOCKET
+  websocket:
+    build:
+      context: .
+      dockerfile: websocket.Dockerfile
+    image: websocket
+    container_name: websocket
+    command: ["--tcpHost", "0.0.0.0"] 
+    networks:
+      pf:
+         aliases:
+           - "$PATHFINDER_SOCKET_HOST"
+    volumes:
+      - ./logs:/var/www/html/pathfinder/history/map
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    restart: always
+
+  ##################################### PATHFINDER
+  pathfinder:
+    build:
+      context: .
+      dockerfile: pathfinder.Dockerfile
+    image: pathfinder
+    container_name: pathfinder
+    env_file:
+      - .env
+    volumes:
+      - ./config/pathfinder/config.ini:/var/www/html/pathfinder/app/templateConfig.ini
+      - ./config/pathfinder/pathfinder.ini:/var/www/html/pathfinder/app/pathfinder.ini
+      - ./config/pathfinder/plugin.ini:/var/www/html/pathfinder/app/plugin.ini
+      - ./logs:/var/www/html/pathfinder/history/map
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      disable: true
+    ports:
+      - "8080:80" # 8080 — порт на хосте, 80 — порт контейнера
+    depends_on:
+      - mariadb
+      - redis
+      - websocket
+    networks:
+      - pf
+      - web
+    restart: always
+
+  ######################################## TRAEFIK
+  traefik:
+    build:
+      context: .
+      dockerfile: traefik.Dockerfile
+    image: traefik
+    container_name: traefik
+    command:
+      - "--log.level=ERROR"
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      # Remove below line when ready for production
+      - "--certificatesresolvers.letsencrypt.acme.caserver=https://acme-staging-v02.api.letsencrypt.org/directory"
+      - "--certificatesresolvers.letsencrypt.acme.email=${LE_EMAIL}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - web
+    restart: always
+
+volumes:
+  db_data:
+  redis_data:
+
+networks:
+  pf:
+  web:
+    external: true
