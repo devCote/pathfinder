@@ -25,13 +25,14 @@ RUN composer install --no-interaction --prefer-dist --optimize-autoloader
 FROM alpine:3.18
 
 # Устанавливаем PHP, Nginx, Supervisor и нужные пакеты
+
 RUN apk update && apk add --no-cache \
   php82 php82-fpm php82-pdo php82-pdo_mysql php82-mbstring php82-gd \
   php82-json php82-ctype php82-openssl php82-curl \
   php82-redis bash nginx supervisor curl gettext busybox-suid sudo logrotate ca-certificates \
+  apache2-utils \
   && rm -rf /var/cache/apk/*
 
-# Создаем рабочую директорию
 WORKDIR /var/www/html
 
 # Копируем собранное приложение из build stage
@@ -49,7 +50,7 @@ COPY static/pathfinder/environment.ini /pathfinder/app/environment.ini
 COPY config/pathfinder/config.ini /pathfinder/app/templateConfig.ini
 COPY config/pathfinder/config.ini /pathfinder/app/config.ini
 COPY static/php/php.ini /etc/zzz_custom.ini
-COPY static/php/php.ini /zzz_custom.ini
+COPY static/php/php.ini /etc/php7/conf.d/zzz_custom.ini
 #
 COPY static/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY static/php/fpm-pool.conf /etc/php82/php-fpm.d/zzz_custom.conf
