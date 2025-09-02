@@ -1,57 +1,59 @@
-FROM php:7.2.34-fpm-alpine3.12 as build
+# ---------------------------
+# Build stage
+# ---------------------------
+FROM php:8.2-fpm-alpine3.18 as build
 
+# Устанавливаем зависимости и расширения
 RUN apk update \
-    && apk add --no-cache libpng-dev  zeromq-dev git \
-    $PHPIZE_DEPS \
-    && docker-php-ext-install gd && docker-php-ext-install pdo_mysql && \
-    pecl install redis-5.3.7 && docker-php-ext-enable redis && \
-    pecl install channel://pecl.php.net/zmq-1.1.3 && docker-php-ext-enable zmq && \
-    curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+  && apk add --no-cache libpng-dev git $PHPIZE_DEPS bash curl \
+  && docker-php-ext-install gd pdo_mysql \
+  && pecl install redis \
+  && docker-php-ext-enable redis \
+  && echo "extension=redis.so" > /usr/local/etc/php/conf.d/redis.ini \
+  && curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
 
+# Копируем Pathfinder в контейнер
 COPY pathfinder /app
 WORKDIR /app
 
-RUN composer self-update 2.1.8
-RUN composer install
+# Устанавливаем зависимости Composer
+RUN composer install --no-interaction --prefer-dist --optimize-autoloader
 
-FROM trafex/alpine-nginx-php7:ba1dd422
+# ---------------------------
+# Production stage
+# ---------------------------
+FROM alpine:3.18
 
-RUN apk update && apk add --no-cache busybox-suid sudo php7-redis php7-pdo php7-pdo_mysql \
-    php7-fileinfo php7-event shadow gettext bash apache2-utils logrotate ca-certificates
+# Устанавливаем PHP, Nginx, Supervisor и нужные пакеты
+RUN apk update && apk add --no-cache \
+  php82 php82-fpm php82-pdo php82-pdo_mysql php82-mbstring php82-gd \
+  php82-json php82-ctype php82-openssl php82-curl \
+  php82-redis bash nginx supervisor curl gettext busybox-suid sudo logrotate ca-certificates \
+  && rm -rf /var/cache/apk/*
 
-# fix expired DST Cert
-RUN sed -i '/^mozilla\/DST_Root_CA_X3.crt$/ s/^/!/' /etc/ca-certificates.conf \
-    && update-ca-certificates 
+# Создаем рабочую директорию
+WORKDIR /var/www/html
 
-# symlink nginx logs to stdout/stderr for supervisord
-RUN ln -sf /dev/stdout /var/log/nginx/access.log \
- && ln -sf /dev/stderr /var/log/nginx/error.log
+# Копируем собранное приложение из build stage
+COPY --from=build /app pathfinder
 
-COPY static/logrotate/pathfinder /etc/logrotate.d/pathfinder
-COPY static/nginx/nginx.conf /etc/nginx/templateNginx.conf
-# we need to create sites_enabled directory in order for entrypoint.sh being able to copy file after envsubst
-RUN mkdir -p /etc/nginx/sites_enabled/
-COPY static/nginx/site.conf  /etc/nginx/templateSite.conf
-
-# Configure PHP-FPM
-COPY static/php/fpm-pool.conf /etc/php7/php-fpm.d/zzz_custom.conf
-
-COPY static/php/php.ini /etc/zzz_custom.ini
-# configure cron
-COPY static/crontab.txt /var/crontab.txt
-# Configure supervisord
+# Копируем конфиги и скрипты
+COPY static/nginx/nginx.conf /etc/nginx/nginx.conf
+COPY static/nginx/site.conf /etc/nginx/conf.d/default.conf
+COPY static/php/fpm-pool.conf /etc/php82/php-fpm.d/zzz_custom.conf
+COPY static/php/php.ini /etc/php82/conf.d/zzz_custom.ini
 COPY static/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-COPY static/entrypoint.sh   /
+COPY static/crontab.txt /var/crontab.txt
+COPY static/entrypoint.sh /
 
-WORKDIR /var/www/html
-COPY  --chown=nobody --from=build /app  pathfinder
+# Настраиваем права
+RUN chmod 0775 pathfinder/logs pathfinder/tmp \
+  && chmod +x /entrypoint.sh \
+  && mkdir -p /var/run/php
 
-RUN chmod 0766 pathfinder/logs pathfinder/tmp/ && rm index.php && touch /etc/nginx/.setup_pass &&  chmod +x /entrypoint.sh
-COPY static/pathfinder/routes.ini /var/www/html/pathfinder/app/
-COPY static/pathfinder/environment.ini /var/www/html/pathfinder/app/templateEnvironment.ini
-
-WORKDIR /var/www/html
+# Экспонируем порт
 EXPOSE 80
 
+# Запуск
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
