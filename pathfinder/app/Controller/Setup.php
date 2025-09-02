@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Created by PhpStorm.
  * User: Exodus
@@ -7,7 +8,6 @@
  */
 
 namespace Exodus4D\Pathfinder\Controller;
-
 
 use DB\SQL\Schema;
 use Exodus4D\Pathfinder\Db\Sql\Mysql;
@@ -21,8 +21,8 @@ use Exodus4D\Pathfinder\Model\Universe;
 use Exodus4D\Pathfinder\Controller\Ccp\Universe as UniverseController;
 use Exodus4D\Pathfinder\Data\Filesystem\Search;
 
-class Setup extends Controller {
-
+class Setup extends Controller
+{
     /**
      * required environment variables
      * @var array
@@ -147,7 +147,8 @@ class Setup extends Controller {
      * @param array $params
      * @return bool
      */
-    function beforeroute(\Base $f3, $params): bool {
+    public function beforeroute(\Base $f3, $params): bool
+    {
         $f3->set('tplResource', $this->initResource($f3));
 
         // page title
@@ -168,18 +169,19 @@ class Setup extends Controller {
     /**
      * @param \Base $f3
      */
-    public function afterroute(\Base $f3) {
+    public function afterroute(\Base $f3)
+    {
         // js view (file)
         $f3->set('tplJsView', 'setup');
 
         $f3->set('tplCounter', $this->counter());
 
-        $f3->set('tplConvertBytes', function(){
+        $f3->set('tplConvertBytes', function () {
             return call_user_func_array([Number::instance(), 'bytesToString'], func_get_args());
         });
 
         // render view
-        echo \Template::instance()->render( Config::getPathfinderData('view.index') );
+        echo \Template::instance()->render(Config::getPathfinderData('view.index'));
     }
 
     /**
@@ -189,36 +191,46 @@ class Setup extends Controller {
      * @param \Base $f3
      * @throws \Exception
      */
-    public function init(\Base $f3){
+    public function init(\Base $f3)
+    {
         $params = $f3->get('GET');
 
         // enables automatic column fix
         $fixColumns = false;
 
-        switch($params['action']){
+        $action = $params['action'] ?? null; // если ключа нет, будет null
+
+        switch ($action) {
             case 'createDB':
-                $this->createDB($f3, $params['db']);
+                $this->createDB($f3, $params['db'] ?? null);
                 break;
             case 'bootstrapDB':
-                $this->bootstrapDB($f3, $params['db']);
+                $this->bootstrapDB($f3, $params['db'] ?? null);
                 break;
             case 'fixCols':
                 $fixColumns = true;
                 break;
             case 'importTable':
-                $this->importTable($params['model']);
+                $this->importTable($params['model'] ?? null);
                 break;
             case 'exportTable':
-                $this->exportTable($params['model']);
+                $this->exportTable($params['model'] ?? null);
                 break;
             case 'clearFiles':
-                $this->clearFiles((string)$params['path']);
+                $this->clearFiles((string)($params['path'] ?? ''));
                 break;
             case 'flushRedisDb':
-                $this->flushRedisDb((string)$params['host'], (int)$params['port'], (int)$params['db']);
+                $this->flushRedisDb(
+                    (string)($params['host'] ?? ''),
+                    (int)($params['port'] ?? 0),
+                    (int)($params['db'] ?? 0)
+                );
                 break;
             case 'invalidateCookies':
                 $this->invalidateCookies($f3);
+                break;
+            default:
+                // Можно залогировать, что action не передан или неизвестный
                 break;
         }
 
@@ -270,14 +282,15 @@ class Setup extends Controller {
         $f3->set('indexInformation', $this->getIndexData($f3));
 
         // Filesystem (cache) size
-        $f3->set('checkDirSize', $this->checkDirSize($f3));
+        $f3->set('checkDirSize', 0);
     }
 
     /**
      * get top navigation configuration
      * @return array
      */
-    protected function getNavigationConfig() : array {
+    protected function getNavigationConfig(): array
+    {
         return [
             'server' => [
                 'icon' => 'fa-home'
@@ -311,7 +324,8 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function getEnvironmentInformation(\Base $f3) : array {
+    protected function getEnvironmentInformation(\Base $f3): array
+    {
         $environmentData = [];
         // exclude some sensitive data (e.g. database, passwords)
         $excludeVars = [
@@ -322,16 +336,16 @@ class Setup extends Controller {
         // obscure some values
         $obscureVars = ['CCP_SSO_CLIENT_ID', 'CCP_SSO_SECRET_KEY', 'SMTP_PASS'];
 
-        foreach($this->environmentVars as $var => $options){
-            if( !in_array($var, $excludeVars) ){
+        foreach ($this->environmentVars as $var => $options) {
+            if (!in_array($var, $excludeVars)) {
                 $value = Config::getEnvironmentData($var);
                 $check = true;
 
-                if(is_null($value) && !array_key_exists('missingOk', $options)){
+                if (is_null($value) && !array_key_exists('missingOk', $options)) {
                     // variable missing
                     $check = false;
                     $value = '[missing]';
-                }elseif( in_array($var, $obscureVars)){
+                } elseif (in_array($var, $obscureVars)) {
                     $value = Util::obscureString($value);
                 }
 
@@ -351,7 +365,8 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function getServerInformation(\Base $f3) : array {
+    protected function getServerInformation(\Base $f3): array
+    {
         return [
             'time' => [
                 'label' => 'Time',
@@ -397,72 +412,71 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function getDirectoryConfig(\Base $f3) : array {
+    protected function getDirectoryConfig(\Base $f3): array
+    {
         return [
-            'TEMP' => [
-                'label' => 'TEMP',
-                'value' => $f3->get('TEMP'),
-                'check' => true,
-                'tooltip' => 'Temporary folder for pre compiled templates.',
-                'chmod' => Util::filesystemInfo($f3->get('TEMP'))['chmod']
-            ],
-            'CACHE' => [
-                'label' => 'CACHE',
-                'value' => $f3->get('CACHE'),
-                'check' => true,
-                'tooltip' => 'Cache backend. Support for Redis, Memcache, APC, WinCache, XCache and a filesystem-based (default) cache.',
-                'chmod' =>  ((Config::parseDSN($f3->get('CACHE'), $confCache)) && $confCache['type'] == 'folder') ?
-                    Util::filesystemInfo((string)$confCache['folder'])['chmod'] : ''
-            ],
-            'API_CACHE' => [
-                'label' => 'API_CACHE',
-                'value' => $f3->get('API_CACHE'),
-                'check' => true,
-                'tooltip' => 'Cache backend for API related cache data. Support for Redis and a filesystem-based (default) cache.',
-                'chmod' => ((Config::parseDSN($f3->get('API_CACHE'), $confCacheApi)) && $confCacheApi['type'] == 'folder') ?
-                    Util::filesystemInfo((string)$confCacheApi['folder'])['chmod'] : ''
-            ],
-            'LOGS' => [
-                'label' => 'LOGS',
-                'value' => $f3->get('LOGS'),
-                'check' => true,
-                'tooltip' => 'Folder for pathfinder logs (e.g. cronjob-, error-logs, ...).',
-                'chmod' => Util::filesystemInfo($f3->get('LOGS'))['chmod']
-            ],
-            'UI' => [
-                'label' => 'UI',
-                'value' => $f3->get('UI'),
-                'check' => true,
-                'tooltip' => 'Folder for public accessible resources (templates, js, css, images,..).',
-                'chmod' => Util::filesystemInfo($f3->get('UI'))['chmod']
-            ],
-            'AUTOLOAD' => [
-                'label' => 'AUTOLOAD',
-                'value' => $f3->get('AUTOLOAD'),
-                'check' => true,
-                'tooltip' => 'Autoload folder for PHP files.',
-                'chmod' => Util::filesystemInfo($f3->get('AUTOLOAD'))['chmod']
-            ],
-            'FAVICON' => [
-                'label' => 'FAVICON',
-                'value' => $f3->get('FAVICON'),
-                'check' => true,
-                'tooltip' => 'Folder for Favicons.',
-                'chmod' => Util::filesystemInfo($f3->get('FAVICON'))['chmod']
-            ],
-            'HISTORY' => [
-                'label' => 'HISTORY [optional]',
-                'value' => Config::getPathfinderData('history.log'),
-                'check' => true,
-                'tooltip' => 'Folder for log history files. (e.g. change logs for maps).',
-                'chmod' => Util::filesystemInfo(Config::getPathfinderData('history.log'))['chmod']
-            ],
-            'CONFIG' => [
-                'label' => 'CONFIG PATH [optional]',
-                'value' => implode(' ', (array)$f3->get('CONF')),
-                'check' => true,
-                'tooltip' => 'Folder for custom *.ini files. (e.g. when overwriting of default values in app/*.ini)'
-            ]
+        'TEMP' => [
+               'label' => 'TEMP',
+               'value' => $f3->get('TEMP'),
+               'check' => true,
+               'tooltip' => 'Temporary folder for pre compiled templates.',
+               'chmod' => Util::filesystemInfo($f3->get('TEMP'))['chmod']
+        ],
+        'CACHE' => [
+              'label' => 'CACHE',
+              'value' => 'Memory (ArrayAdapter)',
+              'check' => true,
+              'tooltip' => 'In-memory cache (ArrayAdapter).',
+              'chmod' => '' // не нужно, нет файловой директории
+        ],
+        'API_CACHE' => [
+              'label' => 'API_CACHE',
+              'value' => 'Memory (ArrayAdapter)',
+              'check' => true,
+              'tooltip' => 'In-memory API cache (ArrayAdapter).',
+              'chmod' => ''
+        ],
+        'LOGS' => [
+             'label' => 'LOGS',
+             'value' => $f3->get('LOGS'),
+             'check' => true,
+             'tooltip' => 'Folder for pathfinder logs (e.g. cronjob-, error-logs, ...).',
+             'chmod' => Util::filesystemInfo($f3->get('LOGS'))['chmod']
+        ],
+        'UI' => [
+            'label' => 'UI',
+            'value' => $f3->get('UI'),
+            'check' => true,
+            'tooltip' => 'Folder for public accessible resources (templates, js, css, images,..).',
+            'chmod' => Util::filesystemInfo($f3->get('UI'))['chmod']
+        ],
+        'AUTOLOAD' => [
+            'label' => 'AUTOLOAD',
+            'value' => $f3->get('AUTOLOAD'),
+            'check' => true,
+            'tooltip' => 'Autoload folder for PHP files.',
+            'chmod' => Util::filesystemInfo($f3->get('AUTOLOAD'))['chmod']
+        ],
+        'FAVICON' => [
+            'label' => 'FAVICON',
+            'value' => $f3->get('FAVICON'),
+            'check' => true,
+            'tooltip' => 'Folder for Favicons.',
+            'chmod' => Util::filesystemInfo($f3->get('FAVICON'))['chmod']
+        ],
+        'HISTORY' => [
+            'label' => 'HISTORY [optional]',
+            'value' => Config::getPathfinderData('history.log'),
+            'check' => true,
+            'tooltip' => 'Folder for log history files. (e.g. change logs for maps).',
+            'chmod' => Util::filesystemInfo(Config::getPathfinderData('history.log'))['chmod']
+        ],
+        'CONFIG' => [
+            'label' => 'CONFIG PATH [optional]',
+            'value' => implode(' ', (array)$f3->get('CONF')),
+            'check' => true,
+            'tooltip' => 'Folder for custom *.ini files. (e.g. when overwriting of default values in app/*.ini)'
+        ]
         ];
     }
 
@@ -472,7 +486,8 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function checkRequirements(\Base $f3) : array {
+    protected function checkRequirements(\Base $f3): array
+    {
 
         $serverData = self::getServerData(0);
 
@@ -486,7 +501,7 @@ class Setup extends Controller {
                 'label' => 'Server version',
                 'required' => $serverData->requiredVersion,
                 'version' => $serverData->version,
-                'check' => version_compare( $serverData->version, $serverData->requiredVersion, '>='),
+                'check' => version_compare($serverData->version, $serverData->requiredVersion, '>='),
                 'tooltip' => 'If not specified, please check your \'ServerTokens\' server config. (not critical)'
             ],
             'phpInterface' => [
@@ -498,11 +513,11 @@ class Setup extends Controller {
                 'label' => 'PHP',
                 'required' => number_format((float)$f3->get('REQUIREMENTS.PHP.VERSION'), 1, '.', ''),
                 'version' => phpversion(),
-                'check' => version_compare( phpversion(), $f3->get('REQUIREMENTS.PHP.VERSION'), '>=')
+                'check' => version_compare(phpversion(), $f3->get('REQUIREMENTS.PHP.VERSION'), '>=')
             ],
             'php_bit' => [
                 'label' => 'php_int_size',
-                'required' => ($f3->get('REQUIREMENTS.PHP.PHP_INT_SIZE') * 8 ) . '-bit',
+                'required' => ($f3->get('REQUIREMENTS.PHP.PHP_INT_SIZE') * 8) . '-bit',
                 'version' => (PHP_INT_SIZE * 8) . '-bit',
                 'check' => $f3->get('REQUIREMENTS.PHP.PHP_INT_SIZE') == PHP_INT_SIZE
             ],
@@ -513,7 +528,7 @@ class Setup extends Controller {
                 'label' => 'PCRE',
                 'required' => $f3->get('REQUIREMENTS.PHP.PCRE_VERSION'),
                 'version' => strstr(PCRE_VERSION, ' ', true),
-                'check' => version_compare( strstr(PCRE_VERSION, ' ', true), $f3->get('REQUIREMENTS.PHP.PCRE_VERSION'), '>=')
+                'check' => version_compare(strstr(PCRE_VERSION, ' ', true), $f3->get('REQUIREMENTS.PHP.PCRE_VERSION'), '>=')
             ],
             'ext_pdo' => [
                 'label' => 'PDO',
@@ -555,7 +570,7 @@ class Setup extends Controller {
                 'label' => 'Redis [optional]',
                 'required' => $f3->get('REQUIREMENTS.PHP.REDIS'),
                 'version' => extension_loaded('redis') ? phpversion('redis') : 'missing',
-                'check' => version_compare( phpversion('redis'), $f3->get('REQUIREMENTS.PHP.REDIS'), '>='),
+                'check' => version_compare(phpversion('redis'), $f3->get('REQUIREMENTS.PHP.REDIS'), '>='),
                 'tooltip' => 'Redis can replace the default file-caching mechanic. It is much faster!'
             ],
             [
@@ -565,12 +580,12 @@ class Setup extends Controller {
                 'label' => 'Event extension',
                 'required' => $f3->get('REQUIREMENTS.PHP.EVENT'),
                 'version' => extension_loaded('event') ? phpversion('event') : 'missing',
-                'check' => version_compare( phpversion('event'), $f3->get('REQUIREMENTS.PHP.EVENT'), '>='),
+                'check' => version_compare(phpversion('event'), $f3->get('REQUIREMENTS.PHP.EVENT'), '>='),
                 'tooltip' => 'LibEvent PHP extension. Optional performance boost for WebSocket configuration.'
             ]
         ];
 
-        if($serverData->type != 'nginx'){
+        if ($serverData->type != 'nginx') {
             // default msg if module status not available
             $modNotFoundMsg = 'Module status can not be identified. '
                 . 'This can happen if PHP runs as \'FastCGI\'. Please check manual! ';
@@ -579,12 +594,12 @@ class Setup extends Controller {
             $modRewriteCheck = false;
             $modRewriteVersion = 'disabled';
             $modRewriteTooltip = false;
-            if(function_exists('apache_get_modules')){
-                if(in_array('mod_rewrite',apache_get_modules())){
+            if (function_exists('apache_get_modules')) {
+                if (in_array('mod_rewrite', apache_get_modules())) {
                     $modRewriteCheck = true;
                     $modRewriteVersion = 'enabled';
                 }
-            }else{
+            } else {
                 // e.g. Nginx server
                 $modRewriteVersion = 'unknown';
                 $modRewriteTooltip = $modNotFoundMsg;
@@ -602,12 +617,12 @@ class Setup extends Controller {
             $modHeadersCheck = false;
             $modHeadersVersion = 'disabled';
             $modHeadersTooltip = false;
-            if(function_exists('apache_get_modules')){
-                if(in_array('mod_headers',apache_get_modules())){
+            if (function_exists('apache_get_modules')) {
+                if (in_array('mod_headers', apache_get_modules())) {
                     $modHeadersCheck = true;
                     $modHeadersVersion = 'enabled';
                 }
-            }else{
+            } else {
                 // e.g. Nginx server
                 $modHeadersVersion = 'unknown';
                 $modHeadersTooltip = $modNotFoundMsg;
@@ -630,7 +645,8 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function checkPHPConfig(\Base $f3): array {
+    protected function checkPHPConfig(\Base $f3): array
+    {
         $memoryLimit        = (int)ini_get('memory_limit');
         $maxInputVars       = (int)ini_get('max_input_vars');
         $maxExecutionTime   = (int)ini_get('max_execution_time'); // 0 == infinite
@@ -702,13 +718,14 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function checkRedisInformation(\Base $f3): array {
+    protected function checkRedisInformation(\Base $f3): array
+    {
         $redisConfig = [];
 
-        if(
+        if (
             extension_loaded('redis') &&
             class_exists('\Redis')
-        ){
+        ) {
             // collection of DSN specific $conf array (host, port, db,..)
             $dsnData = [];
 
@@ -717,7 +734,7 @@ class Setup extends Controller {
              * @param string $tag
              * @return string
              */
-            $getDbLabel = function(int $dbNum, string $tag) : string {
+            $getDbLabel = function (int $dbNum, string $tag): string {
                 return '<i class="fas fa-fw fa-database"></i> db(' . $dbNum . ') : ' . $tag;
             };
 
@@ -727,7 +744,7 @@ class Setup extends Controller {
              * @param array  $conf
              * @return array
              */
-            $getClientInfo = function(\Redis $client, array $conf) : array {
+            $getClientInfo = function (\Redis $client, array $conf): array {
                 return [
                     'dsn' => [
                         'label' => 'DSN',
@@ -745,10 +762,10 @@ class Setup extends Controller {
              * @param \Redis $client
              * @return array
              */
-            $getClientStats = function(\Redis $client) use ($f3) : array {
+            $getClientStats = function (\Redis $client) use ($f3): array {
                 $redisStats = [];
 
-                if($client->isConnected() && !$client->getLastError()){
+                if ($client->isConnected() && !$client->getLastError()) {
                     $redisServerInfo = (array)$client->info('SERVER');
                     $redisClientsInfo = (array)$client->info('CLIENTS');
                     $redisMemoryInfo = (array)$client->info('MEMORY');
@@ -759,7 +776,7 @@ class Setup extends Controller {
                             'label' => 'redis_version',
                             'required' => number_format((float)$f3->get('REQUIREMENTS.REDIS.VERSION'), 1, '.', ''),
                             'version' => $redisServerInfo['redis_version'],
-                            'check' => version_compare( $redisServerInfo['redis_version'], $f3->get('REQUIREMENTS.REDIS.VERSION'), '>='),
+                            'check' => version_compare($redisServerInfo['redis_version'], $f3->get('REQUIREMENTS.REDIS.VERSION'), '>='),
                             'tooltip' => 'Redis server version'
                         ],
                         'maxMemory' => [
@@ -821,9 +838,9 @@ class Setup extends Controller {
              * @param string $tag
              * @return array
              */
-            $getDatabaseStatus = function(\Redis $client, string $tag) use ($getDbLabel) : array {
+            $getDatabaseStatus = function (\Redis $client, string $tag) use ($getDbLabel): array {
                 $redisDatabases = [];
-                if($client->isConnected() && !$client->getLastError()){
+                if ($client->isConnected() && !$client->getLastError()) {
                     $dbNum = $client->getDbNum();
                     $dbSize = $client->dbSize();
                     $redisDatabases = [
@@ -856,37 +873,37 @@ class Setup extends Controller {
              * build (modify) $redisConfig with DNS $conf data
              * @param array $conf
              */
-            $buildRedisConfig = function(array $conf) use (&$redisConfig, $getDbLabel, $getClientInfo, $getClientStats, $getDatabaseStatus){
-                if($conf['type'] == 'redis'){
+            $buildRedisConfig = function (array $conf) use (&$redisConfig, $getDbLabel, $getClientInfo, $getClientStats, $getDatabaseStatus) {
+                if ($conf['type'] == 'redis') {
                     // is Redis -> group all DNS by host:port
                     $uid = $conf['host'] . ':' . $conf['port'];
 
                     $client = new \Redis();
-                    try{
+                    try {
                         $client->pconnect($conf['host'], $conf['port'], 0.3);
-                        if(!empty($conf['auth'])){
+                        if (!empty($conf['auth'])) {
                             $client->auth($conf['auth']);
                         }
 
-                        if(isset($conf['db'])) {
+                        if (isset($conf['db'])) {
                             $client->select($conf['db']);
                         }
 
                         $conf['db'] = $client->getDbNum();
-                    }catch(\RedisException $e){
+                    } catch (\RedisException $e) {
                         // connection failed, getLastError() is called further down
                     }
 
-                    if(!array_key_exists($uid, $redisConfig)){
+                    if (!array_key_exists($uid, $redisConfig)) {
                         $redisConfig[$uid] = $getClientInfo($client, $conf);
                         $redisConfig[$uid]['status'] = $getClientStats($client) + $getDatabaseStatus($client, $conf['tag']);
-                    }elseif(!array_key_exists($uidDb = 'db_' . $conf['db'], $redisConfig[$uid]['status'])){
+                    } elseif (!array_key_exists($uidDb = 'db_' . $conf['db'], $redisConfig[$uid]['status'])) {
                         $redisConfig[$uid]['status'] += $getDatabaseStatus($client, $conf['tag']);
-                    }else{
+                    } else {
                         $redisConfig[$uid]['status'][$uidDb]['label'] .= '; ' . $conf['tag'];
                     }
 
-                    if($error = $client->getLastError()){
+                    if ($error = $client->getLastError()) {
                         $redisConfig[$uid]['errors'][] = [
                             'label' => $getDbLabel((int)$conf['db'], $conf['tag']),
                             'error' => $error
@@ -903,8 +920,8 @@ class Setup extends Controller {
                 'API_CACHE' => $f3->get('API_CACHE')
             ];
 
-            foreach($redisCaches as $tag => $dsn){
-                if(Config::parseDSN($dsn, $conf)){
+            foreach ($redisCaches as $tag => $dsn) {
+                if (Config::parseDSN($dsn, $conf)) {
                     $conf['tag'] = $tag;
                     $dsnData[] = $conf;
                 }
@@ -912,10 +929,10 @@ class Setup extends Controller {
 
             // if Session handler is also Redis -> add this as well ---------------------------------------------------
             // -> the DSN format is not the same, convert URL format into DSN
-            if(
+            if (
                 strtolower(session_module_name()) == 'redis' &&
                 ($parts = parse_url(session_save_path()))
-            ){
+            ) {
                 // parse URL parameters
                 parse_str((string)$parts['query'], $params);
 
@@ -931,11 +948,11 @@ class Setup extends Controller {
             }
 
             // sort all $dsnData by 'db' number -----------------------------------------------------------------------
-            usort($dsnData, function($a, $b){
+            usort($dsnData, function ($a, $b) {
                 return $a['db'] <=> $b['db'];
             });
 
-            foreach($dsnData as $conf){
+            foreach ($dsnData as $conf) {
                 $buildRedisConfig($conf);
             }
         }
@@ -949,9 +966,10 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function checkSystemConfig(\Base $f3): array {
+    protected function checkSystemConfig(\Base $f3): array
+    {
         $systemConf = [];
-        if(function_exists('exec')){
+        if (function_exists('exec')) {
             $gitOut = $composerOut = $nodeOut = $npmOut = [];
             $gitStatus = $composerStatus = $nodeStatus = $npmStatus = 1;
 
@@ -960,7 +978,7 @@ class Setup extends Controller {
             exec('node -v', $nodeOut, $nodeStatus);
             exec('npm -v', $npmOut, $npmStatus);
 
-            $normalizeVersion = function($version): string {
+            $normalizeVersion = function ($version): string {
                 return preg_replace("/[^0-9\.\s]/", '', (string)$version);
             };
 
@@ -981,14 +999,14 @@ class Setup extends Controller {
                     'label' => 'NodeJs',
                     'required' => number_format((float)$f3->get('REQUIREMENTS.PATH.NODE'), 1, '.', ''),
                     'version' => $normalizeVersion($nodeOut[0]) ?: 'missing',
-                    'check' => version_compare( $normalizeVersion($nodeOut[0]), number_format((float)$f3->get('REQUIREMENTS.PATH.NODE'), 1, '.', ''), '>='),
+                    'check' => version_compare($normalizeVersion($nodeOut[0]), number_format((float)$f3->get('REQUIREMENTS.PATH.NODE'), 1, '.', ''), '>='),
                     'tooltip' => 'NodeJs # node -v'
                 ],
                 'npm' => [
                     'label' => 'npm',
                     'required' => $f3->get('REQUIREMENTS.PATH.NPM'),
                     'version' => $normalizeVersion($npmOut[0]) ?: 'missing',
-                    'check' => version_compare( $normalizeVersion($npmOut[0]), $f3->get('REQUIREMENTS.PATH.NPM'), '>='),
+                    'check' => version_compare($normalizeVersion($npmOut[0]), $f3->get('REQUIREMENTS.PATH.NPM'), '>='),
                     'tooltip' => 'npm # npm -v'
                 ]
             ];
@@ -1002,16 +1020,17 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function getMapsDefaultConfig(\Base $f3): array {
+    protected function getMapsDefaultConfig(\Base $f3): array
+    {
         $matrix = \Matrix::instance();
         $mapsDefaultConfig = (array)Config::getMapsDefaultConfig();
         $matrix->transpose($mapsDefaultConfig);
-        
+
         $mapConfig = ['mapTypes' => array_keys(reset($mapsDefaultConfig))];
 
-        foreach($mapsDefaultConfig as $option => $defaultConfig){
+        foreach ($mapsDefaultConfig as $option => $defaultConfig) {
             $tooltip = '';
-            switch($option){
+            switch ($option) {
                 case 'lifetime':
                     $label = 'Map lifetime (days)';
                     $tooltip = 'Unchanged/inactive maps get auto deleted afterwards (cronjob).';
@@ -1076,9 +1095,10 @@ class Setup extends Controller {
      * @param bool|false $exec
      * @return array
      */
-    protected function checkDatabase(\Base $f3, $exec = false){
+    protected function checkDatabase(\Base $f3, $exec = false)
+    {
 
-        foreach($this->databases as $dbAlias => $dbData){
+        foreach ($this->databases as $dbAlias => $dbData) {
 
             $dbLabel = '';
             $dbConfig = [];
@@ -1109,24 +1129,26 @@ class Setup extends Controller {
             $db = $f3->DB->getDB($dbAlias);
 
             // check config that does NOT require a valid DB connection
-            switch($dbAlias){
-                case 'PF':          $dbLabel = 'Pathfinder';            break;
-                case 'UNIVERSE':    $dbLabel = 'EVE-Online universe';   break;
+            switch ($dbAlias) {
+                case 'PF':          $dbLabel = 'Pathfinder';
+                    break;
+                case 'UNIVERSE':    $dbLabel = 'EVE-Online universe';
+                    break;
             }
 
             $dbName     = $dbConfigValues['NAME'];
             $dbUser     = $dbConfigValues['USER'];
             $dbAlias    = $dbConfigValues['ALIAS'];
 
-            if($db){
-                switch($dbAlias){
+            if ($db) {
+                switch ($dbAlias) {
                     case 'PF':
                     case 'UNIVERSE':
                         // enable (table) setup for this DB
                         $dbSetupEnable = true;
 
                         // get table data from model
-                        foreach($dbData['models'] as $model){
+                        foreach ($dbData['models'] as $model) {
                             $tableConfig = call_user_func(Config::withNamespace($model) . '::resolveConfiguration');
                             $requiredTables[$tableConfig['table']] = [
                                 'model' => $model,
@@ -1153,7 +1175,7 @@ class Setup extends Controller {
                 $currentTables = $schema->getTables();
 
                 // check each table for changes
-                foreach($requiredTables as $requiredTableName => $data){
+                foreach ($requiredTables as $requiredTableName => $data) {
                     $tableCharset = null;
                     $tableCollation = null;
                     $tableExists = false;
@@ -1162,7 +1184,7 @@ class Setup extends Controller {
                     $tableStatusCheckCount = 0;
 
                     $currentColumns = [];
-                    if(in_array($requiredTableName, $currentTables)){
+                    if (in_array($requiredTableName, $currentTables)) {
                         // Table exists
                         $tableExists = true;
                         // get existing table columns and column related constraints (if exists)
@@ -1172,17 +1194,17 @@ class Setup extends Controller {
                         $tableRows = $db->getRowCount($requiredTableName);
 
                         $tableStatus = $db->getTableStatus($requiredTableName);
-                        if(
+                        if (
                             !empty($tableStatus['Collation']) &&
                             ($statusVal = strstr($tableStatus['Collation'], '_', true)) !== false
-                        ){
+                        ) {
                             $tableCharset = $statusVal;
                             $tableCollation = $tableStatus['Collation'];
                         }
 
                         // find deprecated columns that are no longer needed ------------------------------------------
                         $deprecatedColumnNames = array_diff(array_keys($currentColumns), array_keys($data['fieldConf']), ['id']);
-                        foreach($deprecatedColumnNames as $deprecatedColumnName){
+                        foreach ($deprecatedColumnNames as $deprecatedColumnName) {
                             $requiredTables[$requiredTableName]['fieldConf'][$deprecatedColumnName]['deprecated'] = true;
                             $requiredTables[$requiredTableName]['fieldConf'][$deprecatedColumnName]['currentType'] = 'deprecated';
                             //$requiredTables[$requiredTableName]['fieldConf'][$deprecatedColumnName]['statusCheck'] = false;
@@ -1193,13 +1215,13 @@ class Setup extends Controller {
 
                         //$buildStatus = $tableModifierTemp->build(false);
                         //$dbColumnQueries = array_merge($dbColumnQueries, (array)$buildStatus);
-                    }else{
+                    } else {
                         // table missing
                         $dbStatusCheckCount++;
                         $tableStatusCheckCount++;
                     }
 
-                    foreach((array)$data['fieldConf'] as $columnName => $fieldConf){
+                    foreach ((array)$data['fieldConf'] as $columnName => $fieldConf) {
                         // if 'nullable' key not set in $fieldConf, Column was created with 'nullable' = true (Cortex default)
                         $fieldConf['nullable'] = isset($fieldConf['nullable']) ? (bool)$fieldConf['nullable'] : true;
 
@@ -1210,7 +1232,7 @@ class Setup extends Controller {
                         $requiredTables[$requiredTableName]['fieldConf'][$columnName]['requiredIndex'] = ($fieldConf['index']) ? '1' : '0';
                         $requiredTables[$requiredTableName]['fieldConf'][$columnName]['requiredUnique'] = ($fieldConf['unique']) ? '1' : '0';
 
-                        if(array_key_exists($columnName, $currentColumns)){
+                        if (array_key_exists($columnName, $currentColumns)) {
                             // column exists
 
                             // get tableModifier -> possible column update
@@ -1241,9 +1263,9 @@ class Setup extends Controller {
                             $requiredTables[$requiredTableName]['fieldConf'][$columnName]['currentUnique'] = $hasUnique;
 
                             // check constraint -----------------------------------------------------------------------
-                            if(isset($fieldConf['constraint'])){
+                            if (isset($fieldConf['constraint'])) {
                                 // add or update constraints
-                                foreach((array)$fieldConf['constraint'] as $constraintData){
+                                foreach ((array)$fieldConf['constraint'] as $constraintData) {
                                     $constraint = $col->newConstraint($constraintData);
 
                                     $foreignKeyExists = $col->constraintExists($constraint);
@@ -1254,10 +1276,10 @@ class Setup extends Controller {
                                         'keyName' => $constraint->getConstraintName()
                                     ];
 
-                                    if($foreignKeyExists){
+                                    if ($foreignKeyExists) {
                                         // drop constraint and re-add again at the and, in case something has changed
                                         $col->dropConstraint($constraint);
-                                    }else{
+                                    } else {
                                         $tableStatusCheckCount++;
                                         $foreignKeyStatusCheck = false;
                                     }
@@ -1267,10 +1289,10 @@ class Setup extends Controller {
                             }
 
                             // check type changed ---------------------------------------------------------------------
-                            if(
+                            if (
                                 $fieldConf['type'] !== 'JSON' &&
                                 !$schema->isCompatible($fieldConf['type'], $currentColType)
-                            ){
+                            ) {
                                 // column type has changed
                                 $changedType = true;
                                 $columnStatusCheck = false;
@@ -1278,7 +1300,7 @@ class Setup extends Controller {
                             }
 
                             // check if column nullable changed -------------------------------------------------------
-                            if( $currentNullable != $fieldConf['nullable']){
+                            if ($currentNullable != $fieldConf['nullable']) {
                                 $changedNullable = true;
                                 $columnStatusCheck = false;
                                 $tableStatusCheckCount++;
@@ -1289,7 +1311,7 @@ class Setup extends Controller {
                             $indexKey = (bool)$hasIndex;
                             $indexUnique = (bool)$hasUnique;
 
-                            if($currentColIndex != $fieldConf['index']){
+                            if ($currentColIndex != $fieldConf['index']) {
                                 $changedIndex = true;
                                 $columnStatusCheck = false;
                                 $tableStatusCheckCount++;
@@ -1299,7 +1321,7 @@ class Setup extends Controller {
                             }
 
                             // check if column unique changed ---------------------------------------------------------
-                            if($currentColIndexData['unique'] != $fieldConf['unique']){
+                            if ($currentColIndexData['unique'] != $fieldConf['unique']) {
                                 $changedUnique = true;
                                 $columnStatusCheck = false;
                                 $tableStatusCheckCount++;
@@ -1309,24 +1331,24 @@ class Setup extends Controller {
                             }
 
                             // build table with changed columns -------------------------------------------------------
-                            if(!$columnStatusCheck || !$foreignKeyStatusCheck){
+                            if (!$columnStatusCheck || !$foreignKeyStatusCheck) {
 
-                                if(!$columnStatusCheck ){
+                                if (!$columnStatusCheck) {
                                     // IMPORTANT: setType is always required! Even if type has not changed
                                     $col->type($fieldConf['type']);
 
                                     // update "nullable"
-                                    if($changedNullable){
+                                    if ($changedNullable) {
                                         $col->nullable($fieldConf['nullable']);
                                     }
 
                                     // update/change/delete index/unique keys
-                                    if($indexUpdate){
-                                        if($hasIndex){
+                                    if ($indexUpdate) {
+                                        if ($hasIndex) {
                                             $tableModifier->dropIndex($columnName);
                                         }
 
-                                        if($indexKey){
+                                        if ($indexKey) {
                                             $tableModifier->addIndex($columnName, $indexUnique);
                                         }
                                     }
@@ -1335,16 +1357,16 @@ class Setup extends Controller {
 
                                 // (re-)add constraints !after! index update is done
                                 // otherwise index update will fail if there are existing constraints
-                                foreach($addConstraints as $constraint){
+                                foreach ($addConstraints as $constraint) {
                                     $col->addConstraint($constraint);
                                 }
 
                                 $buildStatus = $tableModifier->build($exec);
 
-                                if(
+                                if (
                                     is_array($buildStatus) ||
                                     is_string($buildStatus)
-                                ){
+                                ) {
                                     // query strings for change available
                                     $dbColumnQueries = array_merge($dbColumnQueries, (array)$buildStatus);
                                 }
@@ -1356,10 +1378,10 @@ class Setup extends Controller {
                             $requiredTables[$requiredTableName]['fieldConf'][$columnName]['changedUnique'] = $changedUnique;
                             $requiredTables[$requiredTableName]['fieldConf'][$columnName]['changedIndex'] = $changedIndex;
 
-                        }elseif(
+                        } elseif (
                             !isset($fieldConf['has-manny']) &&
                             isset($fieldConf['type'])
-                        ){
+                        ) {
                             // column not exists but it is required!
                             // columns that do not match this criteria ("mas-manny") are "virtual" fields
                             // and can be ignored
@@ -1378,11 +1400,11 @@ class Setup extends Controller {
                     $requiredTables[$requiredTableName]['statusCheckCount'] = $tableStatusCheckCount;
                 }
 
-            }else{
+            } else {
                 // DB connection failed
                 $dbStatusCheckCount++;
 
-                foreach($f3->DB->getErrors($dbAlias, 10) as $dbException){
+                foreach ($f3->DB->getErrors($dbAlias, 10) as $dbException) {
                     $dbErrors[] = $dbException->getMessage();
                 }
 
@@ -1391,14 +1413,14 @@ class Setup extends Controller {
                 $f3->DB->setSilent(true);
                 $dbServer = $f3->DB->connectToServer($dbAlias);
                 $f3->DB->setSilent(false);
-                if(!is_null($dbServer)){
+                if (!is_null($dbServer)) {
                     // connection succeeded
                     $dbCreate = true;
                     $dbDriver = $dbServer->driver();
                 }
             }
 
-            if($dbStatusCheckCount !== 0){
+            if ($dbStatusCheckCount !== 0) {
                 $this->databaseHasError = true;
             }
 
@@ -1407,7 +1429,7 @@ class Setup extends Controller {
 
             $this->databases[$dbAlias]['info'] = [
                 'label'             => $dbLabel,
-                'host'              => $dbConfigValues['SOCKET'] ? : $dbConfigValues['HOST'],
+                'host'              => $dbConfigValues['SOCKET'] ?: $dbConfigValues['HOST'],
                 'port'              => $dbConfigValues['PORT'] && !$dbConfigValues['SOCKET'] ? $dbConfigValues['PORT'] : '',
                 'driver'            => $dbDriver,
                 'name'              => $dbName,
@@ -1425,7 +1447,7 @@ class Setup extends Controller {
             ];
         }
 
-        if($exec){
+        if ($exec) {
             $f3->reroute('@setup');
         }
 
@@ -1438,16 +1460,17 @@ class Setup extends Controller {
      * @param Sql $db
      * @return array
      */
-    protected function checkDBConfig(\Base $f3, Sql $db) : array {
+    protected function checkDBConfig(\Base $f3, Sql $db): array
+    {
         $checkAll = true;
         // some db like "Maria DB" have some strange version strings....
         $dbVersionString = $db->version();
         $dbVersionParts = explode('-', $dbVersionString);
         $dbVersion = 'unknown';
-        foreach($dbVersionParts as $dbVersionPart){
+        foreach ($dbVersionParts as $dbVersionPart) {
             // check if this is a valid version number
             // hint: MariaDB´s version is NOT always the last valid version number
-            if( version_compare( $dbVersionPart, '1', '>' ) > 0 ){
+            if (version_compare($dbVersionPart, '1', '>') > 0) {
                 $dbVersion = $dbVersionPart;
             }
         }
@@ -1458,7 +1481,7 @@ class Setup extends Controller {
                     'label' => 'DB version',
                     'required' => $f3->get('REQUIREMENTS.MYSQL.VERSION'),
                     'version' => $dbVersion,
-                    'check' => version_compare($dbVersion, $f3->get('REQUIREMENTS.MYSQL.VERSION'), '>=' ) ? : $checkAll = false
+                    'check' => version_compare($dbVersion, $f3->get('REQUIREMENTS.MYSQL.VERSION'), '>=') ?: $checkAll = false
                 ]
             ]
         ];
@@ -1468,32 +1491,32 @@ class Setup extends Controller {
 
         $results = $db->exec("SHOW VARIABLES WHERE Variable_Name IN ('" . implode("','", $mySQLConfigKeys) . "')");
 
-        $getValue = function(string $param) use ($results) : string {
-            $match = array_filter($results, function($k) use ($param) : bool {
+        $getValue = function (string $param) use ($results): string {
+            $match = array_filter($results, function ($k) use ($param): bool {
                 return strtolower($k['Variable_name']) == $param;
             });
             return !empty($match) ? end(reset($match)) : 'unknown';
         };
 
-        $checkValue = function($requiredValue, $value) : bool {
+        $checkValue = function ($requiredValue, $value): bool {
             $check = true;
-            if(!empty($requiredValue)){
-                if(is_int($requiredValue)){
+            if (!empty($requiredValue)) {
+                if (is_int($requiredValue)) {
                     $check = $requiredValue <= $value;
-                }else{
+                } else {
                     $check = $requiredValue == $value;
                 }
             }
             return $check;
         };
 
-        foreach($mySQLConfig as $param => $requiredValue){
+        foreach ($mySQLConfig as $param => $requiredValue) {
             $value = $getValue($param);
             $dbConfig['data'][] = [
                 'label' => $param,
                 'required' => $requiredValue,
                 'version' => $value,
-                'check' => $checkValue($requiredValue, $value) ? : $checkAll = false
+                'check' => $checkValue($requiredValue, $value) ?: $checkAll = false
             ];
         }
 
@@ -1509,20 +1532,21 @@ class Setup extends Controller {
      * @param \Base $f3
      * @param string $dbAlias
      */
-    protected function createDB(\Base $f3, string $dbAlias){
+    protected function createDB(\Base $f3, string $dbAlias)
+    {
         // check for valid key
-        if(!empty($this->databases[$dbAlias])){
+        if (!empty($this->databases[$dbAlias])) {
             // disable logging (we expect the DB connect to fail -> no db created)
             $f3->DB->setSilent(true);
             // try to connect
             $db = $f3->DB->getDB($dbAlias);
             // enable logging
             $f3->DB->setSilent(false, true);
-            if(is_null($db)){
+            if (is_null($db)) {
                 // try create new db
                 $db = $f3->DB->createDB($dbAlias);
-                if(is_null($db)){
-                    foreach($f3->DB->getErrors($dbAlias, 5) as $error){
+                if (is_null($db)) {
+                    foreach ($f3->DB->getErrors($dbAlias, 5) as $error) {
                         // ... no further error handling here -> check log files
                         //$error->getMessage()
                     }
@@ -1540,15 +1564,16 @@ class Setup extends Controller {
      * @param string $dbAlias
      * @return array
      */
-    protected function bootstrapDB(\Base $f3, string $dbAlias) : array {
+    protected function bootstrapDB(\Base $f3, string $dbAlias): array
+    {
         $checkTables = [];
-        if($db = $f3->DB->getDB($dbAlias)){
+        if ($db = $f3->DB->getDB($dbAlias)) {
             // set some default config for this database
             $requiredVars = Config::getRequiredDbVars($f3, $db->driver());
             $db->prepareDatabase($requiredVars['CHARACTER_SET_DATABASE'], $requiredVars['COLLATION_DATABASE']);
 
             // setup tables
-            foreach($this->databases[$dbAlias]['models'] as $modelClass){
+            foreach ($this->databases[$dbAlias]['models'] as $modelClass) {
                 $checkTables[] = call_user_func(Config::withNamespace($modelClass) . '::setup', $db);
             }
         }
@@ -1561,7 +1586,8 @@ class Setup extends Controller {
      * @return array
      * @throws \Exception
      */
-    protected function getSocketInformation(\Base $f3) : array {
+    protected function getSocketInformation(\Base $f3): array
+    {
         $ttl = 0.6;
         $task = 'healthCheck';
         $healthCheckToken = microtime(true);
@@ -1581,11 +1607,11 @@ class Setup extends Controller {
         $statsTcp = false;
         $statsWeb = false;
 
-        $setStats = function(array $stats) use (&$statsTcp, &$statsWeb) {
-            if(!empty($stats['tcpSocket'])){
+        $setStats = function (array $stats) use (&$statsTcp, &$statsWeb) {
+            if (!empty($stats['tcpSocket'])) {
                 $statsTcp = $stats['tcpSocket'];
             }
-            if(!empty($stats['webSocket'])){
+            if (!empty($stats['webSocket'])) {
                 $statsWeb = $stats['webSocket'];
             }
         };
@@ -1594,15 +1620,15 @@ class Setup extends Controller {
         $f3->webSocket(['timeout' => $ttl])
             ->write($task, $healthCheckToken)
             ->then(
-                function($payload) use ($task, $healthCheckToken, &$statusTcp, $setStats) {
-                    if(
+                function ($payload) use ($task, $healthCheckToken, &$statusTcp, $setStats) {
+                    if (
                         $payload['task'] == $task &&
                         $payload['load'] == $healthCheckToken
-                    ){
+                    ) {
                         $statusTcp['type'] = 'success';
                         $statusTcp['label'] = 'PING OK';
                         $statusTcp['class'] = 'txt-color-success';
-                    }else{
+                    } else {
                         $statusTcp['type'] = 'warning';
                         $statusTcp['label'] = is_string($payload['load']) ? $payload['load'] : 'INVALID RESPONSE';
                         $statusTcp['class'] = 'txt-color-warning';
@@ -1611,12 +1637,13 @@ class Setup extends Controller {
                     // statistics (e.g. current connection count)
                     $setStats((array)$payload['stats']);
                 },
-                function($payload) use (&$statusTcp, $setStats) {
+                function ($payload) use (&$statusTcp, $setStats) {
                     $statusTcp['label'] = $payload['load'];
 
                     // statistics (e.g. current connection count)
                     $setStats((array)$payload['stats']);
-                });
+                }
+            );
 
         return [
             'tcpSocket' => [
@@ -1627,23 +1654,23 @@ class Setup extends Controller {
                 'data' => [
                     [
                         'label' => 'HOST',
-                        'value' => Config::getEnvironmentData('SOCKET_HOST') ? : '[missing]',
-                        'check' => !empty( Config::getEnvironmentData('SOCKET_HOST') )
+                        'value' => Config::getEnvironmentData('SOCKET_HOST') ?: '[missing]',
+                        'check' => !empty(Config::getEnvironmentData('SOCKET_HOST'))
                     ],[
                         'label' => 'PORT',
-                        'value' => Config::getEnvironmentData('SOCKET_PORT') ? : '[missing]',
-                        'check' => !empty( Config::getEnvironmentData('SOCKET_PORT') )
+                        'value' => Config::getEnvironmentData('SOCKET_PORT') ?: '[missing]',
+                        'check' => !empty(Config::getEnvironmentData('SOCKET_PORT'))
                     ],[
                         'label' => 'URI',
-                        'value' => Config::getSocketUri() ? : '[missing]',
-                        'check' => !empty( Config::getSocketUri() )
+                        'value' => Config::getSocketUri() ?: '[missing]',
+                        'check' => !empty(Config::getSocketUri())
                     ],[
                         'label' => 'timeout (seconds)',
                         'value' => $ttl,
-                        'check' => !empty( $ttl )
+                        'check' => !empty($ttl)
                     ],[
                         'label' => 'uptime',
-                        'value' => Config::formatTimeInterval($statsTcp['startup'] ? : 0),
+                        'value' => Config::formatTimeInterval($statsTcp['startup'] ?: 0),
                         'check' => $statsTcp['startup'] > 0
                     ]
                 ],
@@ -1670,7 +1697,8 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function getCronConfig(\Base $f3) : array {
+    protected function getCronConfig(\Base $f3): array
+    {
         $cron = Cron::instance();
 
         $cronConf = [
@@ -1715,9 +1743,10 @@ class Setup extends Controller {
      * @return array
      * @throws \Exception
      */
-    protected function getIndexData(\Base $f3) : array {
+    protected function getIndexData(\Base $f3): array
+    {
         // active DB and tables are required for obtain index data
-        if(!$this->databaseHasError){
+        if (!$this->databaseHasError) {
             /**
              * @var $categoryUniverseModel Universe\CategoryModel
              */
@@ -1748,12 +1777,12 @@ class Setup extends Controller {
              */
             $systemStaticModel = Universe\AbstractUniverseModel::getNew('SystemStaticModel');
 
-            if(empty($systemCountAll = count(($universeController = new UniverseController())->getSystemIds(true)))){
+            if (empty($systemCountAll = count(($universeController = new UniverseController())->getSystemIds(true)))) {
                 // no systems found in 'universe' DB. Clear potential existing system cache
                 $universeController->clearSystemsIndex();
             }
 
-            $sum = function(int $carry, int $value) : int {
+            $sum = function (int $carry, int $value): int {
                 return $carry + $value;
             };
 
@@ -1866,7 +1895,7 @@ class Setup extends Controller {
                     'tooltip' => 'Build up a static search index for route search. This is used as fallback in case ESI is down. Runtime: ~10s'
                 ]
             ];
-        }else{
+        } else {
             $indexInfo = [
                 [
                     'label' => 'Fix database errors first!',
@@ -1884,7 +1913,8 @@ class Setup extends Controller {
      * @return bool
      * @throws \Exception
      */
-    protected function importTable($modelClass){
+    protected function importTable($modelClass)
+    {
         $this->getDB('PF');
         return Pathfinder\AbstractPathfinderModel::getNew($modelClass)->importData();
     }
@@ -1894,7 +1924,8 @@ class Setup extends Controller {
      * @param string $modelClass
      * @throws \Exception
      */
-    protected function exportTable($modelClass){
+    protected function exportTable($modelClass)
+    {
         $this->getDB('PF');
         Pathfinder\AbstractPathfinderModel::getNew($modelClass)->exportData();
     }
@@ -1904,74 +1935,40 @@ class Setup extends Controller {
      * @param \Base $f3
      * @return array
      */
-    protected function checkDirSize(\Base $f3) : array {
-        // limit shown cache size. Reduce page load on big cache. In Bytes
-        $maxBytes   = 10 * 1024 * 1024; // 10MB
-        $dirTemp    = (string)$f3->get('TEMP');
-        $cacheDsn   = (string)$f3->get('CACHE');
-        Config::parseDSN($cacheDsn, $conf);
-        // if 'CACHE' is e.g. redis=... -> show default dir for cache
-        $dirCache   = $conf['type'] == 'folder' ? $conf['folder'] : $dirTemp . 'cache/';
-
-        $dirAll = [
-          'TEMP' => [
-              'label' => 'Temp dir',
-              'path' => $dirTemp
-          ],
-          'CACHE' => [
-              'label' => 'Cache dir',
-              'path' => $dirCache
-          ]
-        ];
-
-        $maxHitAll = false;
-        $bytesAll = 0;
-
-        foreach($dirAll as $key => $dirData){
-            $maxHit = false;
-            $bytes = 0;
-            $files = Search::getFilesByMTime($dirData['path']);
-            foreach($files as $filename => $file) {
-                $bytes += $file->getSize();
-                if($bytes > $maxBytes){
-                    $maxHit = $maxHitAll = true;
-                    break;
-                }
-            }
-            $bytesAll += $bytes;
-
-            $dirAll[$key]['size'] = ($maxHit ? '>' : '') . Number::instance()->bytesToString($bytes);
-            $dirAll[$key]['task'] = [
-                [
-                    'action' => http_build_query([
-                        'action' => 'clearFiles',
-                        'path' => $dirData['path']
-                    ]),
-                    'label' => 'Delete files',
-                    'icon' => 'fa-trash',
-                    'btn' => 'btn-danger' . (($bytes > 0) ? '' : ' disabled')
-                ]
-            ];
-        }
-
+    protected function checkDirSize(\Base $f3): array
+    {
+        // Для ArrayAdapter размер директории не нужен
         return [
-            'sizeAll' => ($maxHitAll ? '>' : '') . Number::instance()->bytesToString($bytesAll),
-            'dirAll' => $dirAll
+            'sizeAll' => 'N/A',
+            'dirAll' => [
+                'CACHE' => [
+                    'label' => 'Cache (in-memory)',
+                    'path' => 'memory',
+                    'size' => 'N/A',
+                    'task' => [] // никаких файловых действий
+                ],
+                'TEMP' => [
+                    'label' => 'Temp dir',
+                    'path' => (string)$f3->get('TEMP'),
+                    'size' => 'N/A',
+                    'task' => [] // если TEMP нужен для других целей — оставь
+                ]
+            ]
         ];
     }
-
     /**
      * clear directory
      * @param string $path
      */
-    protected function clearFiles(string $path){
+    protected function clearFiles(string $path)
+    {
         $files = Search::getFilesByMTime($path);
-        foreach($files as $filename => $file){
+        foreach ($files as $filename => $file) {
             /**
              * @var $file \SplFileInfo
              */
-            if($file->isFile()){
-                if($file->isWritable()){
+            if ($file->isFile()) {
+                if ($file->isWritable()) {
                     unlink($file->getRealPath());
                 }
             }
@@ -1984,7 +1981,8 @@ class Setup extends Controller {
      * @param int $port
      * @param int $db
      */
-    protected function flushRedisDb(string $host, int $port, int $db = 0){
+    protected function flushRedisDb(string $host, int $port, int $db = 0)
+    {
         $client = new \Redis();
         $client->pconnect($host, $port, 0.3);
         $client->select($db);
@@ -1997,12 +1995,13 @@ class Setup extends Controller {
      * @param \Base $f3
      * @throws \Exception
      */
-    protected function invalidateCookies(\Base $f3){
+    protected function invalidateCookies(\Base $f3)
+    {
         $this->getDB('PF');
         $authenticationModel = Pathfinder\AbstractPathfinderModel::getNew('CharacterAuthenticationModel');
         $results = $authenticationModel->find();
-        if($results){
-            foreach($results as $result){
+        if ($results) {
+            foreach ($results as $result) {
                 $result->erase();
             }
         }

@@ -57,7 +57,7 @@ COPY static/php/fpm-pool.conf /etc/php82/php-fpm.d/zzz_custom.conf
 COPY static/entrypoint.sh /
 
 # Настраиваем права
-RUN chmod 0775 pathfinder/logs pathfinder/tmp \
+RUN chmod -R 0777 pathfinder/logs pathfinder/tmp \
   && chmod +x /entrypoint.sh \
   && mkdir -p /var/run/php
 
