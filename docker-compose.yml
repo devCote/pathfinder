@@ -2,37 +2,26 @@ services:
 
   ##################################### MARIADB
   mariadb:
-    build:
-      context: .
-      dockerfile: mariadb.Dockerfile
-    image: mariadb
-    container_name: mariadb
-    env_file:
-      - .env
+    image: bianjp/mariadb-alpine:latest
+    container_name: mariadb 
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
-    volumes:
-      - db_data:/var/lib/mysql
-      - ./static/sql/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-      - ./pathfinder/export/sql/eve_universe.sql.zip:/docker-entrypoint-initdb.d/eve_universe.sql.zip
-      - /etc/timezone:/etc/timezone:ro
-      - /etc/localtime:/etc/localtime:ro
+      MYSQL_ROOT_PASSWORD: $MYSQL_PASSWORD
     networks:
       pf:
         aliases:
-          - ${MYSQL_HOST}
+          - "$MYSQL_HOST"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./pathfinder/export/sql/eve_universe.sql.zip:/eve_universe.sql.zip
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
     restart: always
 
   ###################################### REDIS
   redis:
-    build:
-      context: .
-      dockerfile: redis.Dockerfile
-    image: redis
-    container_name: redis
-    env_file:
-      - .env
+    image: redis:6.2.5-alpine3.14
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    container_name: redis
     volumes:
       - redis_data:/data
       - /etc/timezone:/etc/timezone:ro
@@ -40,17 +29,16 @@ services:
     networks:
       pf:
         aliases:
-          - ${REDIS_HOST}
+          - "$REDIS_HOST"
+    logging:
+      driver: json-file
     restart: always
 
   ###################################### WEBSOCKET
   websocket:
-    build:
-      context: .
-      dockerfile: websocket.Dockerfile
-    image: websocket
-    container_name: websocket
+    image: ghcr.io/goryn-clade/pf-websocket:latest
     command: ["--tcpHost", "0.0.0.0"] 
+    container_name: websocket
     networks:
       pf:
          aliases:
@@ -70,6 +58,18 @@ services:
     container_name: pathfinder
     env_file:
       - .env
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web"
+      - "traefik.http.services.pf.loadbalancer.server.port=80"
+      - "traefik.http.routers.pf.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.pf.entrypoints=web"
+      - "traefik.http.routers.pf-secure.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.pf-secure.entrypoints=websecure"
+      - "traefik.http.routers.pf-secure.tls=true"
+      - "traefik.http.routers.pf-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.middlewares.redirecthttps.redirectscheme.scheme=https"
+      - "traefik.http.routers.pf.middlewares=redirecthttps"
     volumes:
       - ./config/pathfinder/config.ini:/var/www/html/pathfinder/app/templateConfig.ini
       - ./config/pathfinder/pathfinder.ini:/var/www/html/pathfinder/app/pathfinder.ini
@@ -79,8 +79,6 @@ services:
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       disable: true
-    ports:
-      - "8080:80" # 8080 — порт на хосте, 80 — порт контейнера
     depends_on:
       - mariadb
       - redis
@@ -92,10 +90,7 @@ services:
 
   ######################################## TRAEFIK
   traefik:
-    build:
-      context: .
-      dockerfile: traefik.Dockerfile
-    image: traefik
+    image: traefik:v2.3
     container_name: traefik
     command:
       - "--log.level=ERROR"
