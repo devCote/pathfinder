@@ -1,52 +1,90 @@
-FROM php:7.2.34-fpm-alpine3.12 as build
+############################################
+# Stage 1: Build Pathfinder application
+############################################
+FROM php:7.4-fpm-alpine3.12 AS build
 
+# Устанавливаем зависимости и PHP расширения
 RUN apk update \
-  && apk add --no-cache libpng-dev  zeromq-dev git \
+  && apk add --no-cache \
+  libpng-dev zeromq-dev git \
   $PHPIZE_DEPS \
-  && docker-php-ext-install gd && docker-php-ext-install pdo_mysql && \
-  pecl install redis-5.3.7 && docker-php-ext-enable redis && \
-  pecl install channel://pecl.php.net/zmq-1.1.3 && docker-php-ext-enable zmq && \
-  curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+  pcre-dev zlib-dev \
+  && pecl channel-update pecl.php.net \
+  && docker-php-ext-install gd pdo_mysql \
+  \
+  # Redis (проверенная версия из архива)
+  && curl -L https://pecl.php.net/get/redis-5.3.7.tgz -o /tmp/redis.tgz \
+  && pecl install /tmp/redis.tgz \
+  && docker-php-ext-enable redis \
+  \
+  # ZMQ из форка с поддержкой PHP 7.4
+  && git clone https://github.com/zeromq/php-zmq.git /tmp/php-zmq \
+  && cd /tmp/php-zmq \
+  && phpize \
+  && ./configure \
+  && make -j$(nproc) && make install \
+  && docker-php-ext-enable zmq \
+  \
+  # Чистим dev-зависимости и временные файлы
+  && apk del $PHPIZE_DEPS pcre-dev zlib-dev \
+  && rm -rf /tmp/pear /tmp/redis.tgz /tmp/php-zmq \
+  \
+  # Ставим composer
+  && curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
 
+# Копируем Pathfinder
 COPY pathfinder /app
 WORKDIR /app
 
-RUN composer self-update 2.1.8
-RUN composer install
+# Устанавливаем зависимости PHP
+RUN composer install --no-dev --optimize-autoloader
 
-FROM trafex/alpine-nginx-php7:ba1dd422
+############################################
+# Stage 2: Nginx + PHP-FPM runtime
+############################################
+FROM php:7.4-fpm-alpine3.12
 
-RUN apk update && apk add --no-cache busybox-suid sudo php7-redis php7-pdo php7-pdo_mysql \
-  php7-fileinfo php7-event shadow gettext bash apache2-utils logrotate ca-certificates
+# Устанавливаем Nginx, bash и необходимые утилиты
+RUN apk update && apk add --no-cache \
+  nginx bash sudo busybox-suid shadow \
+  gettext logrotate ca-certificates \
+  apache2-utils supervisor
 
-# fix expired DST Cert
+
+# Fix expired DST cert
 RUN sed -i '/^mozilla\/DST_Root_CA_X3.crt$/ s/^/!/' /etc/ca-certificates.conf \
-  && update-ca-certificates 
+  && update-ca-certificates
 
-# symlink nginx logs to stdout/stderr for supervisord
+# Symlink logs
 RUN ln -sf /dev/stdout /var/log/nginx/access.log \
   && ln -sf /dev/stderr /var/log/nginx/error.log
 
-COPY static/logrotate/pathfinder /etc/logrotate.d/pathfinder
-COPY static/nginx/nginx.conf /etc/nginx/templateNginx.conf
-# we need to create sites_enabled directory in order for entrypoint.sh being able to copy file after envsubst
-RUN mkdir -p /etc/nginx/sites_enabled/
-COPY static/nginx/site.conf  /etc/nginx/templateSite.conf
-
-# Configure PHP-FPM
-COPY static/php/fpm-pool.conf /etc/php7/php-fpm.d/zzz_custom.conf
-
-COPY static/php/php.ini /etc/zzz_custom.ini
-# configure cron
+# Копируем конфиги и скрипты
 COPY static/crontab.txt /var/crontab.txt
-# Configure supervisord
+COPY static/crontab.txt /crontab.txt
+COPY static/nginx/site.conf /etc/nginx/sites_enabled/templateSite.conf
+COPY static/nginx/site.conf /etc/nginx/templateSite.conf
+COPY static/nginx/nginx.conf /etc/nginx/templateNginx.conf
+COPY static/nginx/nginx.conf /etc/nginx/nginx.conf
+COPY static/pathfinder/environment.ini /pathfinder/app/templateEnvironment.ini
+COPY static/pathfinder/environment.ini /pathfinder/app/environment.ini
+COPY config/pathfinder/config.ini /pathfinder/app/templateConfig.ini
+COPY config/pathfinder/config.ini /pathfinder/app/config.ini
+COPY static/php/php.ini /etc/zzz_custom.ini
+COPY static/php/php.ini /etc/php7/conf.d/zzz_custom.ini
+#
 COPY static/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-COPY static/entrypoint.sh   /
-
+COPY static/php/fpm-pool.conf /etc/php82/php-fpm.d/zzz_custom.conf
+COPY static/entrypoint.sh /
+# Копируем Pathfinder из билд-стейджа
 WORKDIR /var/www/html
-COPY  --chown=nobody --from=build /app  pathfinder
+COPY --chown=nobody --from=build /app pathfinder
 
-RUN chmod 0766 pathfinder/logs pathfinder/tmp/ && rm index.php && touch /etc/nginx/.setup_pass &&  chmod +x /entrypoint.sh
+RUN chmod 0766 pathfinder/logs pathfinder/tmp/ \
+  && rm -f index.php \
+  && touch /etc/nginx/.setup_pass \
+  && chmod +x /entrypoint.sh
+
 COPY static/pathfinder/routes.ini /var/www/html/pathfinder/app/
 COPY static/pathfinder/environment.ini /var/www/html/pathfinder/app/templateEnvironment.ini
 

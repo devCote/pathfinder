@@ -54,7 +54,6 @@ services:
     build:
       context: .
       dockerfile: pathfinder.Dockerfile
-    image: pathfinder
     container_name: pathfinder
     env_file:
       - .env
